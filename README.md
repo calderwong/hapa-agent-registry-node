@@ -1,0 +1,165 @@
+# Hapa Agent Registry Node
+
+Hapa Agent Registry Node is a local-first Node.js service for registering Hapa agents, exposing their runtime state through a small Fastify API, and projecting an append-only Hypercore event log into SQLite. In the Hapa node ecosystem, it is the coordination surface for "which agents exist here right now?" and a bridge between operational agent records and future Phamiliar identity/capability discovery.
+
+Verified in this repository: Fastify server, browser UI, CLI wrapper, bearer-token auth, Hypercore event log, SQLite projection, cooperative port leasing, and optional Avatar Node integration. Capability matching/service-discovery language is an intended ecosystem role unless/until richer capability fields and search routes are added.
+
+## Hapa ecosystem role
+
+- Node layer: Coordination / Trust / Operations.
+- Current role: local agent registry and avatar job broker.
+- Upstream/downstream fit: other Hapa nodes can use this service to discover registered agents, read event/projection state, and coordinate runtime ports without hard-coding process state.
+- Global wiki note: `../Hapa_Worldbuilding_Wiki/Nodes/Existing/hapa-agent-registry-node.md` from this repo's Desktop workspace.
+- Related wiki concepts: [[Nodes/Existing/hapa-agent-registry-node]], [[Nodes/Node Capability Matrix]], [[Systems/Phamiliars Field Guide]].
+
+## What is implemented
+
+- `src/server.js` runs a Fastify HTTP service.
+- `web/index.html` serves a browser UI at `/` for local registry management.
+- `src/config.js` loads local host/port/storage/auth/avatar settings.
+- `src/portLease.js` leases ports under the shared Hapa runtime directory.
+- `src/eventLog.js` opens a Hypercore event log.
+- `src/db.js` and `src/projector.js` maintain SQLite projections.
+- `src/cli.js` powers `./hapa-agent-registry start|stop|status|self-test`.
+- `test/self_test.test.js` starts an isolated stub-avatar node flow and verifies auth, agent create/update, avatar status/preview/export, event log state, and SQLite projection.
+
+## Requirements
+
+- Node.js 18+.
+- npm 9+.
+- macOS/Linux/Windows should work where the native dependencies install; this repo has been verified here only by the commands recorded below.
+
+## Install
+
+```bash
+npm install
+```
+
+## Run
+
+```bash
+npm start
+# equivalent:
+node src/server.js
+
+# CLI wrapper:
+./hapa-agent-registry start
+./hapa-agent-registry start --daemon
+./hapa-agent-registry status
+./hapa-agent-registry stop
+```
+
+Default service URL is loopback only:
+
+```text
+http://127.0.0.1:8737
+```
+
+The server uses the preferred configured port when available and the cooperative port lease helper can move to another available port if needed. Check the runtime file or CLI status for the actual port.
+
+## Configuration
+
+Environment variables read by the current code:
+
+```bash
+# Server identity and listen address
+HAPA_AGENT_REGISTRY_HOST=127.0.0.1
+HAPA_AGENT_REGISTRY_PORT=8737
+HAPA_AGENT_REGISTRY_INSTANCE=<optional-instance-name>
+
+# Auth
+HAPA_AGENT_REGISTRY_TOKEN=<bearer-token>
+HAPA_AGENT_REGISTRY_ALLOW_QUERY_TOKEN=0
+
+# Storage
+HAPA_AGENT_REGISTRY_STORAGE_DIR=./storage
+HAPA_AGENT_REGISTRY_DB_PATH=./storage/agent_registry.db
+HAPA_AGENT_REGISTRY_RUNTIME_FILE=./artifacts/runtime/agent_registry_node_runtime.json
+HAPA_RUNTIME_DIR=~/.hapa/runtime
+HAPA_RUNTIME_STALE_SECONDS=600
+
+# Avatar integration
+HAPA_AGENT_REGISTRY_AVATAR_MODE=remote   # remote, stub, or disabled/unconfigured behavior
+HAPA_AGENT_REGISTRY_AVATAR_BASE_URL=http://127.0.0.1:<avatar-node-port>
+HAPA_AGENT_REGISTRY_AVATAR_TOKEN=<avatar-node-token>
+# Also accepted for avatar integration:
+HAPA_AVATAR_NODE_BASE_URL=...
+HAPA_AVATAR_NODE_TOKEN=...
+```
+
+If no `HAPA_AGENT_REGISTRY_TOKEN` is supplied, the service creates or reuses `.node_token` in the repository root. Treat that file as a local secret; it is ignored by git.
+
+## API surface
+
+Public endpoints:
+
+- `GET /` — browser UI from `web/index.html`.
+- `GET /health` — health check.
+
+Bearer-token endpoints:
+
+- `GET /v1/capabilities` — service metadata, storage/auth/avatar mode, and endpoint map.
+- `GET /v1/system` — runtime port, event-log length, projection sequence, agent count, lease paths.
+- `GET /v1/events?since=0&limit=200` — projected event stream rows.
+- `GET /v1/agents` — list registered agents.
+- `GET /v1/agents/:agent_id` — read one agent.
+- `POST /v1/agents` — create an agent record with `name` and optional `actor`.
+- `PATCH /v1/agents/:agent_id` — update an agent record; current code accepts `name`.
+- `POST /v1/agents/:agent_id/avatar/expand` — request an avatar job through the configured avatar client.
+- `GET /v1/agents/:agent_id/avatar/status` — poll avatar job status and update projection on success/failure.
+- `GET /v1/agents/:agent_id/avatar/preview` — fetch preview from the avatar client.
+- `POST /v1/agents/:agent_id/avatar/export` — export through the avatar client.
+
+Auth format:
+
+```bash
+curl -H "Authorization: Bearer $HAPA_AGENT_REGISTRY_TOKEN" \
+  http://127.0.0.1:8737/v1/system
+```
+
+## Data inputs and outputs
+
+Inputs:
+
+- HTTP requests from local Hapa tooling, the web UI, or other nodes.
+- Environment variables listed above.
+- Optional Avatar Node HTTP API when avatar mode is remote.
+
+Outputs/artifacts:
+
+- Hypercore log under `storage/hypercore/` by default.
+- SQLite projection at `storage/agent_registry.db` by default.
+- Local token at `.node_token` if no token is supplied by env.
+- Runtime metadata under `artifacts/runtime/` and shared Hapa runtime lease files under `~/.hapa/runtime/` by default.
+- Self-test reports under `artifacts/self_test/`.
+
+These runtime files are local state and should not be committed.
+
+## Verification
+
+Cheap checks for this repo:
+
+```bash
+npm test
+./hapa-agent-registry self-test
+```
+
+Both commands run the Node test harness. The self-test uses temporary storage/runtime directories and `HAPA_AGENT_REGISTRY_AVATAR_MODE=stub`, then writes `artifacts/self_test/agent_registry_self_test_latest.json`.
+
+## Current gaps / do not overclaim
+
+- The code currently stores agent identity and avatar status, not a full Phamiliar schema.
+- The README previously described capability matching/search. The current verified API does not include a capability search route or agent capability field; that remains a next build objective.
+- Runtime status depends on local launch state. Use `./hapa-agent-registry status` or `GET /health` against the actual runtime URL before claiming the node is running.
+
+## License and attribution
+
+Project-level license: MIT under Hapa.ai / Calder Wong. See `LICENSE`.
+
+Contributors may also opt into Bananas work-contribution tracking for attribution. Bananas is an optional attribution/accounting layer for recording meaningful contributions; opting into Bananas does not change the MIT license grant or remove existing third-party license notices. Third-party packages remain governed by their own licenses.
+
+## Support / provenance
+
+- Local repository: `/Users/calderwong/Desktop/hapa-agent-registry-node`.
+- Hapa wiki node page: `/Users/calderwong/Desktop/Hapa_Worldbuilding_Wiki/Nodes/Existing/hapa-agent-registry-node.md`.
+- Overwatch reference, if present in the workspace: `/Users/calderwong/Desktop/.Overwatch/nodes/MAC_HAPA_AGENT_REGISTRY_NODE.md`.
