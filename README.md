@@ -163,3 +163,11 @@ Contributors may also opt into Bananas work-contribution tracking for attributio
 - Local repository: `/Users/calderwong/Desktop/hapa-agent-registry-node`.
 - Hapa wiki node page: `/Users/calderwong/Desktop/Hapa_Worldbuilding_Wiki/Nodes/Existing/hapa-agent-registry-node.md`.
 - Overwatch reference, if present in the workspace: `/Users/calderwong/Desktop/.Overwatch/nodes/MAC_HAPA_AGENT_REGISTRY_NODE.md`.
+
+<!-- HAPA-README-SCREENSHOT-2026-05-22 -->
+
+## Screenshot
+
+![hapa-agent-registry-node UI screenshot](docs/assets/screenshots/readme-hapa-agent-registry-node.png)
+
+Hapa Agent Registry token-gated registry UI.
