@@ -56,6 +56,6 @@ Project license is MIT under Hapa.ai / Calder Wong. Contributors may opt into Ba
 
 ## Links
 
-- Repo: `/Users/calderwong/Desktop/hapa-agent-registry-node`
-- Wiki: `/Users/calderwong/Desktop/Hapa_Worldbuilding_Wiki/Nodes/Existing/hapa-agent-registry-node.md`
+- Repo: `${HAPA_NODE_ROOT}`
+- Wiki: `${HAPA_SYSTEM_ROOT}/canon/wiki/hapa-worldbuilding-wiki/SOURCE/Nodes/Existing/hapa-agent-registry-node.md`
 - Obsidian wikilink: `[[Nodes/Existing/hapa-agent-registry-node]]`
