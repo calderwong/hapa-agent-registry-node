@@ -44,6 +44,7 @@ id_ed25519.*
 *secrets.json
 dist/
 build/
+graphify-out/
 .venv/
 venv/
 __pycache__/

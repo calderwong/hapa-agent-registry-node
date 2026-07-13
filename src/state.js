@@ -6,7 +6,7 @@ export function createEmptyState() {
 
 export function listAgents(state) {
   const agents = Array.from(state.agentsById.values());
-  agents.sort((a, b) => (a.updated_at || 0) - (b.updated_at || 0));
+  agents.sort((a, b) => a.agent_id.localeCompare(b.agent_id));
   return agents;
 }
 

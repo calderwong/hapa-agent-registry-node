@@ -28,6 +28,15 @@
 - Related nodes: `hapa-avatar-node`, `hapa-telemetry-node`, `hapa-quest-keeper`, `hapa-overwatch-kanban`, Hapa wiki, and Overwatch operations.
 - Durable registry/event snapshots should be vault-manifested before transfer; this repo should publish code, docs, tests, and tiny fixtures only.
 
+## Completion Commit Protocol
+
+- A source or documentation task is not complete until its scoped changes have passed the required verification and are recorded in a focused commit.
+- Before committing, inspect `git status` and the staged diff. Stage only intended source, documentation, tests, and approved fixtures; never sweep unrelated or pre-existing work into the commit.
+- Never commit credentials, runtime state, local databases or logs, generated media or build outputs, private source payloads, or workstation-specific paths.
+- Use a commit message that names the completed capability and verification. Preserve the repository's configured identity and never rewrite global Git identity.
+- A commit does not authorize a push, merge, deployment, or other external side effect. Those actions still require operator authorization.
+- If verification fails or a safe focused commit cannot be created, the task is not done: leave the affected work uncommitted and report the blocker explicitly.
+
 ## Verification
 
 ```bash

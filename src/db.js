@@ -46,6 +46,19 @@ function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_agents_name ON agents(name);
     CREATE INDEX IF NOT EXISTS idx_agents_avatar_status ON agents(avatar_status);
   `);
+
+  ensureColumn(db, 'agents', 'business_capabilities_json', 'TEXT');
+  ensureColumn(db, 'agents', 'business_endpoints_json', 'TEXT');
+  ensureColumn(db, 'agents', 'supported_action_types_json', 'TEXT');
+  ensureColumn(db, 'agents', 'supported_artifact_types_json', 'TEXT');
+  ensureColumn(db, 'agents', 'shell_refs_json', 'TEXT');
+  ensureColumn(db, 'agents', 'business_owner', 'TEXT');
+  ensureColumn(db, 'agents', 'business_lifecycle', "TEXT NOT NULL DEFAULT 'draft'");
+}
+
+function ensureColumn(db, table, column, ddl) {
+  const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
+  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 }
 
 export function getMeta(db, key) {

@@ -1,8 +1,12 @@
 # Hapa Agent Registry Node
 
+Universal Hapa Card Plane v1 is released. This registry owns stable agent identity and capability discovery, not Card history. Agent/registry-originated Card events publish through authenticated Overwind origin identities; Overwind Postgres owns their acknowledged append-only history and lineage. Registry placement or capability discovery never grants Card mutation authority.
+
 Hapa Agent Registry Node is a local-first Node.js service for registering Hapa agents, exposing their runtime state through a small Fastify API, and projecting an append-only Hypercore event log into SQLite. In the Hapa node ecosystem, it is the coordination surface for "which agents exist here right now?" and a bridge between operational agent records and future Phamiliar identity/capability discovery.
 
-Verified in this repository: Fastify server, browser UI, CLI wrapper, bearer-token auth, Hypercore event log, SQLite projection, cooperative port leasing, and optional Avatar Node integration. Capability matching/service-discovery language is an intended ecosystem role unless/until richer capability fields and search routes are added.
+**Direct arrival note:** For the complete ecosystem orientation, quickstart commands, architecture, and glossary (including agent/phamiliar concepts), start at the **Hapa front door**: `$HAPA_DESKTOP_ROOT/hapa/README.md` (see `NEW_AGENT_QUICKSTART.md`, `ECOSYSTEM_ARCHITECTURE.md`, `GLOSSARY.md`).
+
+Verified in this repository: Fastify server, browser UI, CLI wrapper, bearer-token auth, Hypercore event log, SQLite projection, cooperative port leasing, optional Avatar Node integration, and the versioned `hapa.registry-business-capability.v1` advertisement/search contract.
 
 ## Hapa ecosystem role
 
@@ -22,6 +26,8 @@ Verified in this repository: Fastify server, browser UI, CLI wrapper, bearer-tok
 - `src/db.js` and `src/projector.js` maintain SQLite projections.
 - `src/cli.js` powers `./hapa-agent-registry start|stop|status|self-test`.
 - `test/self_test.test.js` starts an isolated stub-avatar node flow and verifies auth, agent create/update, avatar status/preview/export, event log state, and SQLite projection.
+- Business capability records advertise allowlisted capabilities, endpoints, action/artifact types, owner/lifecycle, and `.hapaCatalog` Shell references under one canonical `agent_id`.
+- Capability discovery is stable-sorted and permission-filtered; private-memory and credential-shaped fields are rejected from the searchable contract.
 
 ## Requirements
 
@@ -103,8 +109,10 @@ Bearer-token endpoints:
 - `GET /v1/events?since=0&limit=200` — projected event stream rows.
 - `GET /v1/agents` — list registered agents.
 - `GET /v1/agents/:agent_id` — read one agent.
-- `POST /v1/agents` — create an agent record with `name` and optional `actor`.
-- `PATCH /v1/agents/:agent_id` — update an agent record; current code accepts `name`.
+- `GET /v1/agents/search/capabilities` — search public/authorized capability projections by text, capability, action type, or artifact type.
+- `GET /v1/agents/:agent_id/business-capabilities` — read one permission-filtered business capability projection.
+- `POST /v1/agents` — create an agent record with `name`, optional canonical `agent_id`, optional `actor`, and an optional versioned business-capability contract.
+- `PATCH /v1/agents/:agent_id` — update `name` and/or the business-capability contract.
 - `POST /v1/agents/:agent_id/avatar/expand` — request an avatar job through the configured avatar client.
 - `GET /v1/agents/:agent_id/avatar/status` — poll avatar job status and update projection on success/failure.
 - `GET /v1/agents/:agent_id/avatar/preview` — fetch preview from the avatar client.
@@ -148,8 +156,8 @@ Both commands run the Node test harness. The self-test uses temporary storage/ru
 
 ## Current gaps / do not overclaim
 
-- The code currently stores agent identity and avatar status, not a full Phamiliar schema.
-- The README previously described capability matching/search. The current verified API does not include a capability search route or agent capability field; that remains a next build objective.
+- The code stores agent identity, avatar status, and a deliberately narrow business-capability advertisement; it is not a full Phamiliar schema or private Shell-memory store.
+- Capability discovery advertises where and how to interact. Full A2A task, message, artifact, cancellation, and long-running-update semantics are a separate contract.
 - Runtime status depends on local launch state. Use `./hapa-agent-registry status` or `GET /health` against the actual runtime URL before claiming the node is running.
 
 ## License and attribution
