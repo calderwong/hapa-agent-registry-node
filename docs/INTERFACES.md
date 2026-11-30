@@ -17,10 +17,11 @@ or runtime artifacts in source documentation.
 
 ## Business-capability discovery status
 
-The native source includes the business-capability projection and search.
-The registry bearer authenticates access to the local service. The additional
-permission names used to filter capability rows are supplied by the caller.
-There is no verified binding between those names and an authenticated subject's
-grants in this revision. Use this surface for trusted local discovery only.
-Permission-scoped discovery needs a server-owned grant binding and negative
-authorization checks before it is ready for broader publication or operation.
+The native registry bearer authenticates access to the local service.
+Business-capability discovery returns rows with no required permissions.
+Rows that require grants are withheld until the registry has a trusted
+subject-grant binding. Caller labels do not confer authority.
+
+HTTP event responses omit business contract fields from agent create and
+update events. Use the capability discovery endpoints for the filtered
+projection. The owner’s append-only ledger keeps the source events intact.

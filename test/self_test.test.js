@@ -278,12 +278,11 @@ test('hapa-agent-registry-node self test', async () => {
     assert.deepEqual(selfResult.endpoints.map((item) => item.id), ['catalog-agent-card']);
     assert.equal(JSON.stringify(publicSearch.json).includes('purchase-run'), false);
 
-    const permittedSearch = await fetchJson(`${runtime.base_url}/v1/agents/search/capabilities?capability=purchase.execute`, {
+    const restrictedSearch = await fetchJson(`${runtime.base_url}/v1/agents/search/capabilities?capability=purchase.execute`, {
       headers: { authorization: `Bearer ${token}`, 'x-hapa-permissions': 'purchasing:discover' }
     });
-    assert.equal(permittedSearch.status, 200);
-    assert.equal(permittedSearch.json?.results?.[0]?.agent_id, agentId);
-    assert.deepEqual(permittedSearch.json.results[0].capabilities.map((item) => item.id), ['forecast.run', 'purchase.execute']);
+    assert.equal(restrictedSearch.status, 200);
+    assert.deepEqual(restrictedSearch.json?.results, []);
 
     const capabilityRecord = await fetchJson(`${runtime.base_url}/v1/agents/${encodeURIComponent(agentId)}/business-capabilities`, {
       headers: { authorization: `Bearer ${token}` }

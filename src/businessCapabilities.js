@@ -82,9 +82,19 @@ export function normalizeBusinessCapabilityPatch(body = {}) {
   return patch;
 }
 
-export function requestPermissions(req) {
-  const raw = req.headers?.['x-hapa-permissions'];
-  return new Set(String(raw || '').split(',').map((item) => item.trim()).filter(Boolean));
+const BUSINESS_EVENT_FIELDS = new Set([
+  'business_capabilities', 'business_endpoints', 'supported_action_types',
+  'supported_artifact_types', 'shell_refs', 'business_owner', 'business_lifecycle'
+]);
+
+function withoutBusinessFields(record) {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => !BUSINESS_EVENT_FIELDS.has(key)));
+}
+
+export function registryEventProjection(type, data) {
+  if (type === 'agent.created' && data.agent) return { ...data, agent: withoutBusinessFields(data.agent) };
+  if (type === 'agent.updated' && data.patch) return { ...data, patch: withoutBusinessFields(data.patch) };
+  return data;
 }
 
 function allowed(row, granted) {
