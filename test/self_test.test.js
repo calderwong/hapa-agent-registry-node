@@ -211,15 +211,48 @@ test('hapa-agent-registry-node self test', async () => {
     const created = await fetchJson(`${runtime.base_url}/v1/agents`, {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ name: 'Self Test Agent', actor: 'self_test' })
+      body: JSON.stringify({
+        agent_id: 'agent-self-test-catalog',
+        name: 'Self Test Agent',
+        actor: 'self_test',
+        business_capability_contract: {
+          contract: 'hapa.registry-business-capability.v1',
+          owner: 'catalog-operations',
+          lifecycle: 'active',
+          capabilities: [
+            { id: 'forecast.run', version: '1.2.0', description: 'Run scoped demand forecasts.' },
+            { id: 'purchase.execute', version: '1.0.0', required_permissions: ['purchasing:discover'] }
+          ],
+          endpoints: [
+            { id: 'catalog-agent-card', url: 'http://127.0.0.1:8700/v1/agents/agent-self-test-catalog/card', method: 'GET' },
+            { id: 'purchase-run', url: 'http://127.0.0.1:8700/v1/actions/purchase', required_permissions: ['purchasing:discover'] }
+          ],
+          supported_action_types: ['forecast.run', 'purchase.execute'],
+          supported_artifact_types: ['forecast', 'purchase_order'],
+          shell_refs: [{ shell_id: 'shell-self-test-catalog', node_id: 'hapa-catalog-node', scope_key: 'geography:west' }]
+        }
+      })
     });
 
     assert.equal(created.status, 200);
     assert.equal(created.json?.ok, true);
     assert(created.json?.agent?.agent_id);
+    assert.equal(created.json.agent.agent_id, 'agent-self-test-catalog');
+    assert.equal(created.json.agent.business_capability_contract.capabilities.length, 1);
 
     const agentId = created.json.agent.agent_id;
     report.agent_id = agentId;
+
+    const secondCreated = await fetchJson(`${runtime.base_url}/v1/agents`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        agent_id: 'agent-a-catalog',
+        name: 'Catalog Alpha',
+        business_capability_contract: { lifecycle: 'active', capabilities: [{ id: 'forecast.run', version: '1.0.0' }] }
+      })
+    });
+    assert.equal(secondCreated.status, 200);
 
     report.steps.push({ step: 'agent_created', ts: new Date().toISOString(), agent_id: agentId });
 
@@ -234,6 +267,39 @@ test('hapa-agent-registry-node self test', async () => {
     assert.equal(updated.json?.agent?.name, 'Self Test Agent Updated');
 
     report.steps.push({ step: 'agent_updated', ts: new Date().toISOString() });
+
+    const publicSearch = await fetchJson(`${runtime.base_url}/v1/agents/search/capabilities?q=catalog`, {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert.equal(publicSearch.status, 200);
+    assert.deepEqual(publicSearch.json?.results?.map((item) => item.agent_id), ['agent-a-catalog', agentId]);
+    const selfResult = publicSearch.json.results[1];
+    assert.deepEqual(selfResult.capabilities.map((item) => item.id), ['forecast.run']);
+    assert.deepEqual(selfResult.endpoints.map((item) => item.id), ['catalog-agent-card']);
+    assert.equal(JSON.stringify(publicSearch.json).includes('purchase-run'), false);
+
+    const restrictedSearch = await fetchJson(`${runtime.base_url}/v1/agents/search/capabilities?capability=purchase.execute`, {
+      headers: { authorization: `Bearer ${token}`, 'x-hapa-permissions': 'purchasing:discover' }
+    });
+    assert.equal(restrictedSearch.status, 200);
+    assert.deepEqual(restrictedSearch.json?.results, []);
+
+    const capabilityRecord = await fetchJson(`${runtime.base_url}/v1/agents/${encodeURIComponent(agentId)}/business-capabilities`, {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert.equal(capabilityRecord.status, 200);
+    assert.equal(capabilityRecord.json?.agent?.contract, 'hapa.registry-business-capability.v1');
+    assert.equal(capabilityRecord.json?.agent?.shell_refs?.[0]?.shell_id, 'shell-self-test-catalog');
+
+    const rejectedPrivateField = await fetchJson(`${runtime.base_url}/v1/agents/${encodeURIComponent(agentId)}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ capabilities: [{ id: 'unsafe', credential_token: 'never-store-this' }] })
+    });
+    assert.equal(rejectedPrivateField.status, 400);
+    assert.equal(JSON.stringify(publicSearch.json).includes('never-store-this'), false);
+
+    report.steps.push({ step: 'business_capability_roundtrip', ts: new Date().toISOString(), agent_id: agentId });
 
     const expanded = await fetchJson(`${runtime.base_url}/v1/agents/${encodeURIComponent(agentId)}/avatar/expand`, {
       method: 'POST',
@@ -314,7 +380,8 @@ test('hapa-agent-registry-node self test', async () => {
     const db = new Database(dbPath);
     const row = db
       .prepare(
-        'SELECT agent_id, name, avatar_status, avatar_job_id FROM agents WHERE agent_id = ?'
+        `SELECT agent_id, name, avatar_status, avatar_job_id, business_capabilities_json,
+         business_endpoints_json, shell_refs_json FROM agents WHERE agent_id = ?`
       )
       .get(agentId);
     db.close();
@@ -323,6 +390,8 @@ test('hapa-agent-registry-node self test', async () => {
     assert.equal(row.name, 'Self Test Agent Updated');
     assert.equal(row.avatar_status, 'succeeded');
     assert(row.avatar_job_id);
+    assert.equal(JSON.parse(row.business_capabilities_json)[0].id, 'forecast.run');
+    assert.equal(JSON.parse(row.shell_refs_json)[0].shell_id, 'shell-self-test-catalog');
 
     report.steps.push({ step: 'sqlite_projection', ts: new Date().toISOString() });
 

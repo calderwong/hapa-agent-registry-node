@@ -13,6 +13,13 @@ import { applyEvent, catchUpFromLog, getLastAppliedSeq, loadStateFromDb } from '
 import { createEmptyState, getAgent, listAgents } from './state.js';
 import { createAvatarClient } from './avatarClient.js';
 import { acquirePortLease } from './portLease.js';
+import {
+  normalizeBusinessCapabilityPatch,
+  publicAgentProjection,
+  registryEventProjection,
+  searchBusinessCapabilities,
+  businessCapabilityProjection
+} from './businessCapabilities.js';
 
 function ensureDir(p) {
   fs.mkdirSync(p, { recursive: true });
@@ -61,6 +68,8 @@ function pickAgentPatch(body) {
     const name = body.name.trim();
     if (name) patch.name = name;
   }
+
+  Object.assign(patch, normalizeBusinessCapabilityPatch(body));
 
   return patch;
 }
@@ -191,6 +200,8 @@ async function main() {
         agent: 'GET /v1/agents/:agent_id',
         create_agent: 'POST /v1/agents',
         update_agent: 'PATCH /v1/agents/:agent_id',
+        business_capabilities: 'GET /v1/agents/:agent_id/business-capabilities',
+        capability_search: 'GET /v1/agents/search/capabilities',
         expand_avatar: 'POST /v1/agents/:agent_id/avatar/expand',
         avatar_status: 'GET /v1/agents/:agent_id/avatar/status',
         avatar_preview: 'GET /v1/agents/:agent_id/avatar/preview',
@@ -237,14 +248,30 @@ async function main() {
         ts: r.ts,
         type: r.type,
         actor: r.actor,
-        data: JSON.parse(r.data_json)
+        data: registryEventProjection(r.type, JSON.parse(r.data_json))
       }))
     };
   });
 
   app.get('/v1/agents', async (req, reply) => {
     if (!requireBearerToken(req, reply, config)) return;
-    return { ok: true, agents: listAgents(state) };
+    return { ok: true, agents: listAgents(state).map((agent) => publicAgentProjection(agent)) };
+  });
+
+  app.get('/v1/agents/search/capabilities', async (req, reply) => {
+    if (!requireBearerToken(req, reply, config)) return;
+    const results = searchBusinessCapabilities(listAgents(state), req.query || {});
+    return { ok: true, contract: 'hapa.registry-business-capability-search.v1', results, count: results.length };
+  });
+
+  app.get('/v1/agents/:agent_id/business-capabilities', async (req, reply) => {
+    if (!requireBearerToken(req, reply, config)) return;
+    const agent = getAgent(state, req.params.agent_id);
+    if (!agent) {
+      reply.code(404);
+      return { ok: false, error: 'NOT_FOUND' };
+    }
+    return { ok: true, agent: businessCapabilityProjection(agent) };
   });
 
   app.get('/v1/agents/:agent_id', async (req, reply) => {
@@ -257,7 +284,7 @@ async function main() {
       return { ok: false, error: 'NOT_FOUND' };
     }
 
-    return { ok: true, agent };
+    return { ok: true, agent: publicAgentProjection(agent) };
   });
 
   app.post('/v1/agents', async (req, reply) => {
@@ -272,8 +299,25 @@ async function main() {
     const actor = getActor(req);
     const now = Date.now();
 
+    const requestedAgentId = String(req.body?.agent_id || '').trim();
+    if (requestedAgentId && !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(requestedAgentId)) {
+      reply.code(400);
+      return { ok: false, error: 'Invalid agent_id' };
+    }
+    const agentId = requestedAgentId || uuidv4();
+    if (getAgent(state, agentId)) {
+      reply.code(409);
+      return { ok: false, error: 'AGENT_ID_CONFLICT' };
+    }
+    let businessPatch;
+    try {
+      businessPatch = normalizeBusinessCapabilityPatch(req.body || {});
+    } catch (error) {
+      reply.code(400);
+      return { ok: false, error: String(error.message || error) };
+    }
     const agent = {
-      agent_id: uuidv4(),
+      agent_id: agentId,
       name,
       created_at: now,
       updated_at: now,
@@ -284,7 +328,10 @@ async function main() {
       avatar_job_id: null,
       avatar_base_url: null,
       avatar_error: null,
-      avatar_result_json: null
+      avatar_result_json: null,
+      business_capabilities: [], business_endpoints: [], supported_action_types: [],
+      supported_artifact_types: [], shell_refs: [], business_owner: '', business_lifecycle: 'draft',
+      ...businessPatch
     };
 
     const { seq } = await appendEvent({
@@ -295,7 +342,7 @@ async function main() {
       data: { agent }
     });
 
-    return { ok: true, seq, agent };
+    return { ok: true, seq, agent: publicAgentProjection(agent) };
   });
 
   app.patch('/v1/agents/:agent_id', async (req, reply) => {
@@ -308,7 +355,13 @@ async function main() {
       return { ok: false, error: 'NOT_FOUND' };
     }
 
-    const patch = pickAgentPatch(req.body || {});
+    let patch;
+    try {
+      patch = pickAgentPatch(req.body || {});
+    } catch (error) {
+      reply.code(400);
+      return { ok: false, error: String(error.message || error) };
+    }
     if (Object.keys(patch).length === 0) {
       reply.code(400);
       return { ok: false, error: 'No patch fields provided' };
@@ -326,7 +379,7 @@ async function main() {
       data: { agent_id: agentId, patch }
     });
 
-    return { ok: true, seq, agent: getAgent(state, agentId) };
+    return { ok: true, seq, agent: publicAgentProjection(getAgent(state, agentId)) };
   });
 
   app.post('/v1/agents/:agent_id/avatar/expand', async (req, reply) => {
@@ -359,7 +412,7 @@ async function main() {
         data: { agent_id: agentId, error: msg }
       });
       reply.code(400);
-      return { ok: false, error: msg, agent: getAgent(state, agentId) };
+      return { ok: false, error: msg, agent: publicAgentProjection(getAgent(state, agentId)) };
     }
 
     if (!response || response.ok !== true) {
@@ -372,7 +425,7 @@ async function main() {
         data: { agent_id: agentId, error }
       });
       reply.code(400);
-      return { ok: false, error, response, agent: getAgent(state, agentId) };
+      return { ok: false, error, response, agent: publicAgentProjection(getAgent(state, agentId)) };
     }
 
     await appendEvent({
@@ -417,7 +470,7 @@ async function main() {
     return {
       ok: true,
       response,
-      agent: getAgent(state, agentId)
+      agent: publicAgentProjection(getAgent(state, agentId))
     };
   });
 
@@ -433,7 +486,7 @@ async function main() {
 
     if (!agent.avatar_job_id) {
       reply.code(400);
-      return { ok: false, error: 'Missing avatar_job_id', agent };
+      return { ok: false, error: 'Missing avatar_job_id', agent: publicAgentProjection(agent) };
     }
 
     const actor = getActor(req);
@@ -443,7 +496,7 @@ async function main() {
       job = await avatarClient.status(agent.avatar_job_id);
     } catch (err) {
       reply.code(400);
-      return { ok: false, error: String(err?.message || err), agent };
+      return { ok: false, error: String(err?.message || err), agent: publicAgentProjection(agent) };
     }
 
     if (job && job.status === 'succeeded' && agent.avatar_status !== 'succeeded' && job.result) {
@@ -470,7 +523,7 @@ async function main() {
       });
     }
 
-    return { ok: true, job, agent: getAgent(state, agentId) };
+    return { ok: true, job, agent: publicAgentProjection(getAgent(state, agentId)) };
   });
 
   app.get('/v1/agents/:agent_id/avatar/preview', async (req, reply) => {
@@ -485,7 +538,7 @@ async function main() {
 
     if (!agent.avatar_name) {
       reply.code(400);
-      return { ok: false, error: 'Missing avatar_name', agent };
+      return { ok: false, error: 'Missing avatar_name', agent: publicAgentProjection(agent) };
     }
 
     try {
@@ -509,7 +562,7 @@ async function main() {
 
     if (!agent.avatar_name) {
       reply.code(400);
-      return { ok: false, error: 'Missing avatar_name', agent };
+      return { ok: false, error: 'Missing avatar_name', agent: publicAgentProjection(agent) };
     }
 
     try {

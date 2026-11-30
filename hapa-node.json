@@ -1,0 +1,14 @@
+{
+  "node_type": "hapa-agent-registry-node",
+  "display_name": "Hapa Agent Registry Node",
+  "description": "Loopback registry for Hapa agent identity, runtime state, avatar-job status, append-only Hypercore events, and SQLite projections.",
+  "default_port": 8737,
+  "auth_type": "loopback_bearer",
+  "launch_config": {"command": "npm start", "cwd": "${HAPA_NODE_ROOT}"},
+  "capabilities": ["agent-registry", "runtime-leases", "avatar-job-broker", "business-capability-discovery", "hypercore-events", "sqlite-projection"],
+  "endpoints": {"health": "/health", "capabilities": "/v1/capabilities", "system": "/v1/system", "agents": "/v1/agents", "events": "/v1/events"},
+  "cli": {"command": "hapa-agent-registry", "entry": "hapa-agent-registry", "self_test": "./hapa-agent-registry self-test"},
+  "ui": {"entry": "web/index.html", "route": "/", "scope": "local registry management"},
+  "parity": {"api": true, "cli": true, "ui": true, "scope": "The local registry contract is available through loopback API, CLI lifecycle/self-test commands, and the browser UI; writes remain bearer-token gated."},
+  "docs": {"readme": "README.md", "agents": "AGENTS.md", "interfaces": "docs/INTERFACES.md", "connectivity": "docs/HAPA_CONNECTIVITY.md"}
+}

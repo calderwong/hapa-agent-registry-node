@@ -44,13 +44,21 @@ export async function catchUpFromLog(core, db, state) {
 export function loadStateFromDb(db, state) {
   const rows = db
     .prepare(
-      'SELECT agent_id, name, created_at, updated_at, created_by, updated_by, avatar_name, avatar_status, avatar_job_id, avatar_base_url, avatar_error, avatar_result_json FROM agents'
+      `SELECT agent_id, name, created_at, updated_at, created_by, updated_by,
+       avatar_name, avatar_status, avatar_job_id, avatar_base_url, avatar_error, avatar_result_json,
+       business_capabilities_json, business_endpoints_json, supported_action_types_json,
+       supported_artifact_types_json, shell_refs_json, business_owner, business_lifecycle FROM agents`
     )
     .all();
 
   const agents = rows.map((r) => ({
     ...r,
-    avatar_result_json: safeParseJson(r.avatar_result_json)
+    avatar_result_json: safeParseJson(r.avatar_result_json),
+    business_capabilities: safeParseJson(r.business_capabilities_json) || [],
+    business_endpoints: safeParseJson(r.business_endpoints_json) || [],
+    supported_action_types: safeParseJson(r.supported_action_types_json) || [],
+    supported_artifact_types: safeParseJson(r.supported_artifact_types_json) || [],
+    shell_refs: safeParseJson(r.shell_refs_json) || []
   }));
 
   state.agentsById = new Map(agents.map((a) => [a.agent_id, a]));
@@ -78,7 +86,9 @@ function updateAgent(db, state, agentId, patch) {
   db.prepare(
     `UPDATE agents
      SET name = ?, updated_at = ?, updated_by = ?,
-         avatar_name = ?, avatar_status = ?, avatar_job_id = ?, avatar_base_url = ?, avatar_error = ?, avatar_result_json = ?
+         avatar_name = ?, avatar_status = ?, avatar_job_id = ?, avatar_base_url = ?, avatar_error = ?, avatar_result_json = ?,
+         business_capabilities_json = ?, business_endpoints_json = ?, supported_action_types_json = ?,
+         supported_artifact_types_json = ?, shell_refs_json = ?, business_owner = ?, business_lifecycle = ?
      WHERE agent_id = ?`
   ).run(
     next.name,
@@ -90,6 +100,13 @@ function updateAgent(db, state, agentId, patch) {
     next.avatar_base_url || null,
     next.avatar_error || null,
     next.avatar_result_json ? JSON.stringify(next.avatar_result_json) : null,
+    JSON.stringify(next.business_capabilities || []),
+    JSON.stringify(next.business_endpoints || []),
+    JSON.stringify(next.supported_action_types || []),
+    JSON.stringify(next.supported_artifact_types || []),
+    JSON.stringify(next.shell_refs || []),
+    next.business_owner || null,
+    next.business_lifecycle || 'draft',
     agentId
   );
 
@@ -104,8 +121,10 @@ function applyAgentCreated(db, state, event) {
   db.prepare(
     `INSERT INTO agents(
       agent_id, name, created_at, updated_at, created_by, updated_by,
-      avatar_name, avatar_status, avatar_job_id, avatar_base_url, avatar_error, avatar_result_json
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      avatar_name, avatar_status, avatar_job_id, avatar_base_url, avatar_error, avatar_result_json,
+      business_capabilities_json, business_endpoints_json, supported_action_types_json,
+      supported_artifact_types_json, shell_refs_json, business_owner, business_lifecycle
+    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     agent.agent_id,
     agent.name,
@@ -118,7 +137,14 @@ function applyAgentCreated(db, state, event) {
     agent.avatar_job_id || null,
     agent.avatar_base_url || null,
     agent.avatar_error || null,
-    agent.avatar_result_json ? JSON.stringify(agent.avatar_result_json) : null
+    agent.avatar_result_json ? JSON.stringify(agent.avatar_result_json) : null,
+    JSON.stringify(agent.business_capabilities || []),
+    JSON.stringify(agent.business_endpoints || []),
+    JSON.stringify(agent.supported_action_types || []),
+    JSON.stringify(agent.supported_artifact_types || []),
+    JSON.stringify(agent.shell_refs || []),
+    agent.business_owner || null,
+    agent.business_lifecycle || 'draft'
   );
 
   state.agentsById.set(agent.agent_id, { ...agent });
