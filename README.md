@@ -245,3 +245,5 @@ Registry for Hapa agents, agent profiles, avatar jobs, and identity/onboarding m
 
 [Open the Hapa Node Atlas demo](https://calderwong.github.io/hapa-node-atlas/)
 <!-- HAPA_NODE_ATLAS_DEMO:END -->
+
+See the [interface contract](docs/INTERFACES.md) for local routes and operator commands.
