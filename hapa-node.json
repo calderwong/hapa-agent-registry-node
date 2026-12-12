@@ -1,4 +1,7 @@
 {
+  "id": "hapa-agent-registry-node",
+  "name": "Hapa Agent Registry Node",
+  "intention": "Loopback registry for Hapa agent identity, runtime state, avatar-job status, append-only Hypercore events, and SQLite projections.",
   "node_type": "hapa-agent-registry-node",
   "display_name": "Hapa Agent Registry Node",
   "description": "Loopback registry for Hapa agent identity, runtime state, avatar-job status, append-only Hypercore events, and SQLite projections.",
