@@ -1,5 +1,7 @@
 # Hapa Agent Registry Node
 
+[Interface coverage and verification](docs/FEATURE_PARITY.md)
+
 Hapa Agent Registry Node is a local-first Node.js service for registering Hapa agents, exposing their runtime state through a small Fastify API, and projecting an append-only Hypercore event log into SQLite. In the Hapa node ecosystem, it is the coordination surface for "which agents exist here right now?" and a bridge between operational agent records and future Phamiliar identity/capability discovery.
 
 Verified in this repository: Fastify server, browser UI, CLI wrapper, bearer-token auth, Hypercore event log, SQLite projection, cooperative port leasing, and optional Avatar Node integration. Capability matching/service-discovery language is an intended ecosystem role unless/until richer capability fields and search routes are added.
